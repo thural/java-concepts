@@ -1,0 +1,194 @@
+# String & StringBuilder Operations (OCP Java SE 21 | 1Z0-830)
+
+Chapter 4: Core APIs — *Manipulate text, including text blocks, using `String` and `StringBuilder` classes.*
+
+---
+
+## 1. Core Concepts & Exam Rules
+
+### A. Mutability & Indexing Fundamentals
+* **Reference types:** Both `String` and `StringBuilder` are classes in `java.lang` (automatically imported). Objects are accessed via reference variables pointing to the heap.
+* **Zero-based indexing:** First character sits at index `0`; last character sits at index `length() - 1`.
+* **Immutability vs. mutability:**
+  * `String` is **immutable** — its character sequence can never change after creation. Calling a method on a `String` without assigning the return value discards the new object and leaves the original unchanged.
+  * `StringBuilder` is **mutable** — methods such as `append()` modify its contents in place.
+
+---
+
+### B. Common Methods: `String` vs. `StringBuilder`
+
+| Method Signature | Return Type | Behavior | Key OCP Exam Trap |
+| :--- | :--- | :--- | :--- |
+| `length()` | `int` | Returns total character count | Method with `()`, not `.length` field (arrays) |
+| `charAt(int index)` | `char` | Returns character at zero-based `index` | `index < 0` or `index >= length()` throws `StringIndexOutOfBoundsException` |
+| `indexOf(String str)` | `int` | First matching index, or `-1` if not found | Never throws on no match; returns `-1` |
+| `indexOf(String str, int fromIndex)` | `int` | Searches forward starting at `fromIndex` | Negative `fromIndex` starts at `0`; `StringBuilder` rejects `char`/`int` |
+| `substring(int beginIndex)` | `String` | Characters from `beginIndex` to end | `beginIndex == length()` returns `""`, not an exception |
+| `substring(int beginIndex, int endIndex)` | `String` | `beginIndex` (inclusive) to `endIndex` (exclusive) | Always returns a `String`; **does not mutate** `StringBuilder` |
+
+#### Subtle Method Rules & Java 21 Additions
+* **`StringBuilder.indexOf()` rejects `char` and `int`:**
+  * `String` declares `indexOf(int ch)` and `indexOf(int ch, int fromIndex)` (so a `char` literal like `'a'` widens to `int` and compiles).
+  * Java 21 also adds range overloads on `String`: `indexOf(int ch, int beginIndex, int endIndex)` and `indexOf(String str, int beginIndex, int endIndex)`.
+  * `StringBuilder` **only** declares `indexOf(String str)` and `indexOf(String str, int fromIndex)`. Calling `sb.indexOf('a')` is a **compiler error**.
+* **`substring()` length & boundary rules:**
+  * Returned length is always `endIndex - beginIndex`.
+  * `beginIndex == endIndex` (within `0` to `length()`) returns `""`.
+  * `beginIndex < 0`, `endIndex > length()`, or `beginIndex > endIndex` throws `StringIndexOutOfBoundsException` (a subclass of `IndexOutOfBoundsException`) at **runtime**.
+* **`substring()` never mutates `StringBuilder`:**
+  * `sb.substring(0, 3)` returns a new `String` and leaves `sb` completely unchanged.
+* **No-op `String` returns:**
+  * When `trim()` or `substring(0)` has nothing to modify, Java returns the existing `this` reference rather than allocating a new `String`.
+
+---
+
+### C. Reference Equality (`==`) vs. Logical Equality (`equals()`)
+* **`==` (reference equality):** Checks whether two reference variables hold the exact same memory address (point to the exact same object on the heap).
+* **`equals()` (logical equality):** Inherited from `Object`; behavior depends on whether the class overrides it:
+  * `String` **overrides** `equals()` — compares the exact sequence of characters, case-sensitively (`"Java".equals("java")` is `false`).
+  * `StringBuilder` **does not override** `equals()` — inherits `Object.equals()`, which executes `this == obj`. Two separate `StringBuilder` instances with identical text return `false` for both `==` and `equals()`.
+  * **Java 11+ content comparison:** `sb1.compareTo(sb2) == 0` checks whether two `StringBuilder` objects contain the same character sequence.
+* **String pool & compile-time folding:**
+  * String literals (e.g., `"Java"`) are stored in the shared **String pool**.
+  * Compile-time constant concatenation (`"Ja" + "va"`) is folded by the compiler into `"Java"` and reuses the pooled reference (`==` is `true`).
+  * Runtime `String` creation bypasses the pool and allocates a new heap object (`==` with a literal is `false`, `equals()` is `true`):
+    * `new String("Java")`
+    * Transforming methods that alter the text (e.g., `" Java".trim()`, `sb.toString()`)
+    * Concatenating a non-`final` variable (e.g., `a + "va"`)
+  * Calling `.intern()` returns the pooled reference for that character sequence.
+
+| Expression (Identical Text) | Result | Exact Reason |
+| :--- | :--- | :--- |
+| `s1 == s2` (both literals or compile-time constants) | `true` | Both point to the same pooled `String` |
+| `s1 == s2` (`new String` or runtime result) | `false` | Distinct objects on the heap |
+| `s1.equals(s2)` (`String` vs. `String`) | `true` | `String.equals()` compares character sequence |
+| `sb1 == sb2` (two `new StringBuilder`) | `false` | `StringBuilder` is never pooled |
+| `sb1.equals(sb2)` (two `new StringBuilder`) | `false` | Inherits `Object.equals()` (same as `==`) |
+| `sb1.toString().equals(sb2.toString())` | `true` | Converts both to `String` before comparing |
+| `s1 == sb1` (`String` vs. `StringBuilder`) | **Compiler Error** | Incomparable types for `==` |
+| `s1.equals(sb1)` (`String` vs. `StringBuilder`) | `false` | `equals(Object)` compiles; runtime types differ |
+
+---
+
+### D. Compiler Error vs. Runtime Exception vs. Valid Output Matrix
+
+| Scenario | Outcome | Exact Reason / Behavior |
+| :--- | :--- | :--- |
+| `sb.substring(sb.indexOf("a"), sb.indexOf("al"))` on `"animals"` | **Valid output:** `"anim"` | `substring(0, 4)`; `sb` remains `"animals"` |
+| `str.indexOf('a')` | **Valid output:** `int` | `String` defines `indexOf(int ch)`; `'a'` widens to `int` |
+| `sb.indexOf('a')` | **Compiler Error** | `StringBuilder` only accepts `String` in `indexOf()` |
+| `str.length` (missing parentheses) | **Compiler Error** | `length()` is a method, not a field |
+| `str == sb` | **Compiler Error** | Incomparable types (`String` and `StringBuilder`) |
+| `str.equals(sb)` | **Valid output:** `false` | Compiles because parameter is `Object`; types differ |
+| `"animals".substring(7)` | **Valid output:** `""` | `beginIndex == length()` returns empty string |
+| `"animals".substring(3, 3)` | **Valid output:** `""` | `beginIndex == endIndex` within bounds returns `""` |
+| `"animals".charAt(7)` or `charAt(-1)` | **Runtime Exception** | `StringIndexOutOfBoundsException` |
+| `"animals".substring(3, 2)` or `substring(0, 8)` | **Runtime Exception** | `StringIndexOutOfBoundsException` |
+| Calling `equals()`, `length()`, etc. on `null` | **Runtime Exception** | `NullPointerException` |
+
+---
+
+## 2. Code Snippets & Edge-Case Examples
+
+### A. Core Working Syntax
+
+#### 1. Shared Methods on `StringBuilder` (Non-Mutating `substring()`)
+```java
+public class SharedMethodsExample {
+    public static void main(String[] args) {
+        StringBuilder animalBuilder = new StringBuilder("animals");
+        String extracted = animalBuilder.substring(
+            animalBuilder.indexOf("a"),
+            animalBuilder.indexOf("al")
+        );
+        int totalLength = animalBuilder.length();
+        char lastChar = animalBuilder.charAt(6);
+
+        // substring() returns a new String and does not mutate animalBuilder
+        System.out.println(extracted + " " + totalLength + " " + lastChar); // anim 7 s
+        System.out.println(animalBuilder);                                 // animals
+    }
+}
+```
+
+#### 2. Pool vs. Heap Equality (`==` and `equals()`)
+```java
+public class EqualityExample {
+    public static void main(String[] args) {
+        var literal = "Java";
+        var folded = "Ja" + "va";           // Compile-time constant folded to pooled "Java"
+        var trimmed = " Java".trim();       // Runtime transform creates distinct heap String
+        var explicitNew = new String("Java");
+        var builderOne = new StringBuilder("Java");
+        var builderTwo = new StringBuilder("Java");
+
+        System.out.println(literal == folded);                            // true
+        System.out.println(literal == trimmed);                           // false
+        System.out.println(literal == explicitNew);                       // false
+        System.out.println(literal.equals(trimmed) && literal.equals(explicitNew)); // true
+        System.out.println(builderOne == builderTwo);                     // false
+        System.out.println(builderOne.equals(builderTwo));                // false (Object.equals)
+        System.out.println(builderOne.toString().equals(literal));        // true
+        System.out.println(builderOne.compareTo(builderTwo) == 0);        // true (Java 11+)
+        System.out.println(literal.equals(builderOne));                   // false
+    }
+}
+```
+
+---
+
+### B. Edge Cases & Subtle Mechanics
+
+```java
+public class BoundaryAndPoolEdgeCases {
+    public static void main(String[] args) {
+        String word = "animals"; // length 7, indices 0..6
+
+        // Valid empty-string boundaries
+        System.out.println(word.substring(7).isEmpty());    // true
+        System.out.println(word.substring(3, 3).isEmpty()); // true
+
+        // No-match returns -1 (never throws); negative fromIndex starts at 0
+        System.out.println(word.indexOf("z"));              // -1
+        System.out.println(word.indexOf('a', -5));          // 0 (char widens to int on String)
+
+        // No-op trim() and substring(0) reuse the existing reference
+        System.out.println(word == word.trim());            // true
+        System.out.println(word == word.substring(0));      // true
+
+        // intern() returns the pooled reference
+        String fromHeap = new String("animals");
+        System.out.println(word == fromHeap);               // false
+        System.out.println(word == fromHeap.intern());      // true
+
+        // Java 21 String.indexOf range overloads
+        System.out.println(word.indexOf('a', 1, 7));        // 4
+        System.out.println(word.indexOf("al", 0, 5));       // -1 (endIndex is exclusive)
+    }
+}
+```
+
+---
+
+### C. Compiler Errors & Runtime Traps
+
+```java
+public class StringAndBuilderTraps {
+    public static void main(String[] args) {
+        String text = "Java";
+        StringBuilder builder = new StringBuilder("Java");
+
+        // int len = text.length;             // DOES NOT COMPILE: length() is a method, not a field
+        // int idx = builder.indexOf('a');    // DOES NOT COMPILE: StringBuilder.indexOf() requires String, not char
+        // boolean bad = (text == builder);   // DOES NOT COMPILE: incomparable types: String and StringBuilder
+
+        // Runtime exceptions (compile cleanly)
+        System.out.println(text.charAt(4));       // Throws StringIndexOutOfBoundsException
+        System.out.println(text.substring(3, 2)); // Throws StringIndexOutOfBoundsException
+        System.out.println(text.substring(0, 5)); // Throws StringIndexOutOfBoundsException
+
+        String missing = null;
+        System.out.println(missing.equals("Java")); // Throws NullPointerException
+    }
+}
+```
