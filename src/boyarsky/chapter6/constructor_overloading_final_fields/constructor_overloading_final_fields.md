@@ -1,6 +1,6 @@
 # Constructor Overloading & Final Fields (OCP Java SE 21 | 1Z0-830)
 
-**Chapter 6: Class Design** | Scope: Overloaded constructors, explicit `this()` constructor chaining, default no-arg constructor rules, recursive cycle traps, and `final` instance field initialization rules.
+**Chapter 6: Class Design** | Scope: Overloaded constructors, explicit `this()` constructor chaining, default no-arg constructor rules, recursive cycle traps, and `final` instance/static field initialization rules.
 
 ---
 
@@ -42,7 +42,24 @@
 
 ---
 
-### C. Compiler Error vs. Runtime Exception vs. Valid Output Matrix
+### C. Initializing `final` Static Fields
+* **Exact-once rule:** Every `final` static field must be assigned a value **exactly once**—either at its declaration or in a `static { ... }` block. It can **never** be assigned in an instance initializer or constructor.
+* **Execution order context:** Static field declarations and `static { ... }` blocks execute top-to-bottom **once per class loader** before any instance is created.
+
+| Initialization Location | Valid? | Key Rule / Exam Trap |
+| :--- | :--- | :--- |
+| **At static field declaration** | Yes | Cannot be reassigned in a `static { ... }` block or constructor. |
+| **In a `static { ... }` block** | Yes | The field must be declared blank (`static final int X;`) and assigned once across static initialization. |
+| **In a constructor or instance `{ ... }` block** | No | **Compiler Error:** `cannot assign a value to static final variable` |
+| **Never assigned** | No | **Compiler Error:** `variable might not have been initialized` |
+
+* **Blank `static final` fields:** A `static final` field declared without an initializer must be assigned exactly once in static initialization; otherwise it triggers a compiler error.
+* **Reassignment trap:** Assigning a `static final` field both at declaration and again in a `static { ... }` block causes a **Compiler Error** (`cannot assign a value to final variable`).
+* **`final` static reference trap:** Marking a static reference field `final` prevents reassigning the reference, but does not prevent mutating the referenced object's contents.
+
+---
+
+### D. Compiler Error vs. Runtime Exception vs. Valid Output Matrix
 
 | Scenario | Outcome | Exact Reason / Behavior |
 | :--- | :--- | :--- |
@@ -58,6 +75,10 @@
 | Leaving a `final` field unassigned in any non-delegating constructor | **Compiler Error** | `variable might not have been initialized`. |
 | Reassigning a `final` reference field after initialization | **Compiler Error** | Cannot assign a value to a `final` variable. |
 | Calling a method on a `final` reference field initialized to `null` | **Runtime Exception** | Compiles cleanly; throws `NullPointerException` at runtime. |
+| Blank `static final int X;` assigned once in a `static { ... }` block | **Valid Output** | Assigned exactly once during static initialization. |
+| `static final int X;` never assigned | **Compiler Error** | `variable X might not have been initialized` |
+| `static final int X = 1;` reassigned in `static { X = 2; }` | **Compiler Error** | `cannot assign a value to final variable X` |
+| Blank `static final int X;` assigned in a constructor | **Compiler Error** | `cannot assign a value to static final variable X` |
 
 ---
 
@@ -108,6 +129,22 @@ public class FinalFieldLocations {
     public static void main(String[] args) {
         FinalFieldLocations demo = new FinalFieldLocations("OCP");
         System.out.println(demo.label + " | " + demo.capacity + " | " + demo.tags);
+    }
+}
+```
+
+#### 3. Valid `final` Static Field Initialization
+```java
+public class StaticFinalInitialization {
+    private static final int LIMIT;
+    private static final String NAME = "OCP";
+
+    static {
+        LIMIT = 10;
+    }
+
+    public static void main(String[] args) {
+        System.out.println(NAME + ":" + LIMIT); // OCP:10
     }
 }
 ```
@@ -173,7 +210,28 @@ public class MouseHouse {
 }
 ```
 
-#### 4. Runtime Trap: `final` Reference Initialized to `null`
+#### 4. `static final` Assignment Traps
+```java
+public class StaticFinalTraps {
+    private static int mutableStatic;
+    private static final int deferredFinal;
+    private static final int inlineFinal = 3;
+    // private static final int unassignedFinal; // DOES NOT COMPILE: never initialized
+
+    static {
+        mutableStatic = 1;
+        deferredFinal = 2;
+        // inlineFinal = 3;   // DOES NOT COMPILE: already assigned
+        // deferredFinal = 4; // DOES NOT COMPILE: already assigned
+    }
+
+    public static void main(String[] args) {
+        System.out.println(mutableStatic + " " + deferredFinal + " " + inlineFinal); // 1 2 3
+    }
+}
+```
+
+#### 5. Runtime Trap: `final` Reference Initialized to `null`
 ```java
 public class FinalNullRuntimeTrap {
     private final String text = null;
