@@ -37,7 +37,25 @@
 
 ---
 
-### C. Access Modifiers Visibility Matrix
+### C. Inheritance Hierarchy Initialization Order (`Child extends Parent`)
+Assuming neither `Parent` nor `Child` has been initialized yet, executing `new Child()` runs in **two phases**, strictly **top-down** (`Object` → `Parent` → `Child`):
+
+| Step | Phase | Scope | What Runs | Frequency |
+| :---: | :--- | :--- | :--- | :--- |
+| **1** | Static | `Parent` | `static` field initializers + `static { }` blocks (source order) | Once |
+| **2** | Static | `Child` | `static` field initializers + `static { }` blocks (source order) | Once |
+| **3** | Instance | `Parent` | Instance field initializers + `{ }` blocks (source order) | Every `new Child()` |
+| **4** | Instance | `Parent` | Constructor body (after `super()` / `this()` resolves) | Every `new Child()` |
+| **5** | Instance | `Child` | Instance field initializers + `{ }` blocks (source order) | Every `new Child()` |
+| **6** | Instance | `Child` | Constructor body (after `super()` / `this()` resolves) | Every `new Child()` |
+
+* **Subsequent `new Child()` calls:** Steps 1–2 are **skipped**; only steps 3–6 repeat.
+* **Constructor chaining (`this()` / `super()`):** Every constructor begins with `this(...)` or `super(...)` (the compiler inserts `super()` if omitted). The call chain traces **upward** to the superclass before constructor bodies unwind **top-down**.
+* **Ordering rule:** A superclass constructor completes before the subclass's instance fields/blocks and constructor body run; static initialization always completes before any instance initialization in the hierarchy.
+
+---
+
+### D. Access Modifiers Visibility Matrix
 | Modifier | Same Class | Same Package | Subclass (Different Package) | World (Different Package) |
 | :--- | :---: | :---: | :---: | :---: |
 | `private` | Yes | No | No | No |
@@ -47,7 +65,7 @@
 
 ---
 
-### D. Cross-Package `protected` Access Rules
+### E. Cross-Package `protected` Access Rules
 When a subclass resides in a **different package** from its superclass, accessing a `protected` member inherited from the superclass is allowed in **only two ways**:
 1. **Through inheritance:** Directly by name (or via `this`/`super`) inside the subclass body.
 2. **Through a subclass reference:** Via a variable whose **compile-time reference type** is the subclass itself (or a subclass of it).
@@ -57,7 +75,7 @@ When a subclass resides in a **different package** from its superclass, accessin
 
 ---
 
-### E. Compiler Error vs. Runtime Exception vs. Valid Output Matrix
+### F. Compiler Error vs. Runtime Exception vs. Valid Output Matrix
 | Scenario | Outcome | Exact Reason / Behavior |
 | :--- | :--- | :--- |
 | `super.label` inside `Lion` (both `Animal` and `Lion` declare `label`) | **Valid output:** `Animal`'s value | Explicitly bypasses `Lion`'s hidden field |
@@ -68,6 +86,7 @@ When a subclass resides in a **different package** from its superclass, accessin
 | `Bird bird = new Swan(); System.out.println(bird.text);` inside `Swan` (different package) | **Compiler Error** | Superclass reference type disallowed for cross-package `protected` field access |
 | Subclass omits `super(...)` when parent has no accessible no-arg constructor | **Compiler Error** | Compiler inserts `super()`, which does not match any parent constructor |
 | `super(...)` placed after another statement in a constructor | **Compiler Error** | `super(...)` must be the first statement in the constructor |
+| `new Child()` with static and instance initializers in `Parent` and `Child` | **Valid Output** | Parent static → Child static → Parent instance/constructor → Child instance/constructor; static phase runs once only |
 | `class Sub extends A, B {}` | **Compiler Error** | Java does not support multiple class inheritance |
 | Reading a field or calling a method on a `null` reference | **Runtime Exception** | Throws `NullPointerException` |
 
@@ -130,6 +149,56 @@ public class Swan extends Bird {
         Swan other = new Swan();
         other.floatInWater();          // Valid: subclass reference type
         System.out.println(other.text);// Valid: subclass reference type
+    }
+}
+```
+
+#### 3. Full `Parent` → `Child` Static and Instance Execution Order
+```java
+class Parent {
+    static {
+        System.out.print("P-S1 ");
+    }
+
+    static int parentStaticField = init("P-SF ");
+
+    {
+        System.out.print("P-I1 ");
+    }
+
+    int parentInstanceField = init("P-IF ");
+
+    Parent() {
+        System.out.print("P-C ");
+    }
+
+    static int init(String label) {
+        System.out.print(label);
+        return 1;
+    }
+}
+
+public class Child extends Parent {
+    static {
+        System.out.print("C-S1 ");
+    }
+
+    static int childStaticField = init("C-SF ");
+
+    {
+        System.out.print("C-I1 ");
+    }
+
+    int childInstanceField = init("C-IF ");
+
+    Child() {
+        System.out.print("C-C ");
+    }
+
+    public static void main(String[] args) {
+        new Child(); // Output: P-S1 P-SF C-S1 C-SF P-I1 P-IF P-C C-I1 C-IF C-C
+        System.out.print("| ");
+        new Child(); // Output: P-I1 P-IF P-C C-I1 C-IF C-C (static phase skipped)
     }
 }
 ```
