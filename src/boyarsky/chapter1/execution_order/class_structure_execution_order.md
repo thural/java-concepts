@@ -16,15 +16,17 @@
 
 ---
 
-## 2. Object Instantiation & Execution Order
-When `new ClassName()` executes, Java runs initialization code in a strict, predictable sequence:
+## 2. Class Initialization & Object Instantiation Order
+When a class is initialized and objects are instantiated, Java runs initialization code in a strict, predictable sequence:
 
-| Step | What Runs | Ordering Rule |
-| :---: | :--- | :--- |
-| **1** | Instance field declarations & instance initializer blocks `{ ... }` | Strictly **top-to-bottom** in the exact order they appear in the source file. |
-| **2** | Constructor body | Runs **only after** all instance fields and instance initializer blocks complete. |
+| Phase | Step | What Runs | Ordering Rule |
+| :--- | :---: | :--- | :--- |
+| **Class (`static`) initialization** | **1** | `static` field declarations & `static { ... }` initializer blocks | Strictly **top-to-bottom** in exact source-file order; runs **at most once per class loader** before any instance is created. |
+| **Instance initialization** | **2** | Instance field declarations & instance initializer blocks `{ ... }` | Strictly **top-to-bottom** in exact source-file order; runs on **every** `new ClassName()`. |
+| **Instance initialization** | **3** | Constructor body | Runs **only after** all instance fields and instance initializer blocks complete. |
 
 * **Key rule**: Even if a constructor is written at the **top** of the class file, it still executes **last**.
+* **Source order vs. execution order**: Static fields/blocks execute in source order relative to one another, and instance fields/blocks execute in source order relative to one another; neither runs during the other's phase.
 * **Default field values** (applied before explicit initializers/constructors run if not explicitly assigned):
   * Numeric primitives (`int`, `double`, etc.): `0` / `0.0`
   * `boolean`: `false`
@@ -33,7 +35,7 @@ When `new ClassName()` executes, Java runs initialization code in a strict, pred
 ---
 
 ## 3. Forward References (OCP Exam Trap)
-Inside an instance initializer block, whether referencing a field declared **later** in the source file compiles depends on whether you are **reading** or **writing**:
+Inside an initializer block (instance `{ ... }` or `static { ... }`), whether referencing a field declared **later** in the source file compiles depends on whether you are **reading** or **writing**:
 
 | Action Before Field Declaration | Outcome | Explanation |
 | :--- | :--- | :--- |
@@ -48,12 +50,34 @@ Inside an instance initializer block, whether referencing a field declared **lat
 | Constructor placed above fields and instance initializer blocks | **Valid** — fields & initializers run top-to-bottom first, then constructor |
 | Writing to a field in an instance initializer block before its declaration line | **Valid** — overwritten when execution reaches the field declaration's initializer |
 | Reading a field in an instance initializer block before its declaration line | **Compiler Error** (`illegal forward reference`) |
+| Writing to a `static` field in a `static` initializer block before its declaration line | **Valid** — overwritten when execution reaches the static field declaration's initializer |
+| Reading a `static` field in a `static` initializer block before its declaration line | **Compiler Error** (`illegal forward reference`) |
 | Placing `package` after `import` or after the class declaration | **Compiler Error** |
-| Invoking a method or accessing a field on a `null` reference | **Runtime Exception** (`NullPointerException`) |
+| Invoking an instance method or accessing an instance field on a `null` reference | **Runtime Exception** (`NullPointerException`) |
+| Accessing a `static` field via a `null` reference (`s.COUNT`) | **Valid** — static access uses the compile-time reference type; no `NullPointerException` |
 
 ---
 
-## 5. Code Snippets & Edge-Case Examples
+## 5. Class Loading vs. Initialization Triggers
+A class is initialized (running its `static` fields and `static { ... }` blocks) **only when actively used**:
+
+| Action | Triggers Initialization? | Notes |
+| :--- | :---: | :--- |
+| `new MyClass()` | **Yes** | Initializes the superclass hierarchy first, then `MyClass`. |
+| Calling a `static` method declared on `MyClass` | **Yes** | Runs static initialization before the method body. |
+| Reading/writing a non-constant `static` field declared on `MyClass` | **Yes** | Only the **declaring** class is guaranteed to initialize. |
+| Running the JVM entry point (`main()`) | **Yes** | The class containing `main()` initializes before `main()` starts. |
+| Initializing a subclass (`Child`) | **Yes** | The superclass (`Parent`) always initializes before `Child`. |
+| `Class.forName("pkg.MyClass", true, loader)` | **Yes** | Explicit reflective initialization. |
+| Unused `import pkg.MyClass;` | **No** | Compile-time name resolution only; emits no runtime logic. |
+| Declaring a reference or parameter (`MyClass ref;`) | **No** | Merely naming the type does not initialize it. |
+| Class literal (`MyClass.class`) | **No** | Obtains the `Class` token without running static initializers. |
+| Reading a compile-time constant `static final` primitive/`String` | **No** | Usually folded in at compile time. |
+| Referencing an inherited static member (`Child.PARENT_STATIC`) | **Parent only** | Initializes the declaring superclass, not necessarily `Child`. |
+
+---
+
+## 6. Code Snippets & Edge-Case Examples
 
 ### Core Working Syntax: Constructor & Top-to-Bottom Execution Order
 ```java
@@ -76,6 +100,42 @@ public class Chick {
         // setting field
         // setting constructor
         // Tiny
+    }
+}
+```
+
+### Core Working Syntax: Static & Instance Initialization Order
+```java
+public class ClassInitializationOrder {
+    static {
+        System.out.println("static block");
+    }
+
+    static int staticField = init("static field");
+
+    {
+        System.out.println("instance block");
+    }
+
+    int instanceField = init("instance field");
+
+    public ClassInitializationOrder() {
+        System.out.println("constructor");
+    }
+
+    static int init(String label) {
+        System.out.println(label);
+        return 1;
+    }
+
+    public static void main(String[] args) {
+        new ClassInitializationOrder();
+        // Output:
+        // static block
+        // static field
+        // instance block
+        // instance field
+        // constructor
     }
 }
 ```
@@ -118,6 +178,22 @@ public class OrderTrap {
 }
 ```
 
+### Edge Case & Compiler Trap: Static Forward References
+```java
+public class StaticForwardReference {
+    static {
+        // System.out.println(count); // DOES NOT COMPILE: illegal forward reference (reading before declaration)
+        count = 4;                    // Valid: writing before declaration is permitted
+    }
+
+    private static int count = 3;     // Overwrites 4 with 3
+
+    public static void main(String[] args) {
+        System.out.println(count);    // Output: 3
+    }
+}
+```
+
 ### Runtime Trap: Null Reference Access
 ```java
 public class NullReferenceTrap {
@@ -126,6 +202,30 @@ public class NullReferenceTrap {
     public static void main(String[] args) {
         NullReferenceTrap ref = null;
         System.out.println(ref.count); // Compiles, throws NullPointerException at runtime
+    }
+}
+```
+
+### Edge Case: Passive Use vs. Active Initialization & `null` Static Access
+```java
+class Helper {
+    static final int COMPILE_TIME_CONST = 42;
+    static int runtimeStatic = 10;
+
+    static {
+        System.out.println("Helper initialized");
+    }
+}
+
+public class InitializationTriggers {
+    public static void main(String[] args) {
+        Helper unusedRef;                              // Does NOT initialize Helper
+        Class<?> token = Helper.class;                 // Does NOT initialize Helper
+        System.out.println(Helper.COMPILE_TIME_CONST); // Folded at compile time; does NOT initialize Helper (prints 42)
+        System.out.println(Helper.runtimeStatic);      // Triggers initialization: prints "Helper initialized" then 10
+
+        Helper nullRef = null;
+        System.out.println(nullRef.runtimeStatic);     // Valid: prints 10 (no NullPointerException)
     }
 }
 ```
