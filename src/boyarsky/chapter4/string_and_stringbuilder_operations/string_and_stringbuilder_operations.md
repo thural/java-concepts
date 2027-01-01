@@ -70,7 +70,56 @@ Chapter 4: Core APIs — *Manipulate text, including text blocks, using `String`
 
 ---
 
-### D. Compiler Error vs. Runtime Exception vs. Valid Output Matrix
+### D. Extended `String` and `StringBuilder` APIs
+
+#### Additional `String` Methods
+| Method | Behavior / Key Trap |
+| :--- | :--- |
+| `contains(CharSequence)` | Returns `true` if the sequence occurs; does not throw on no match. |
+| `startsWith(String)` / `startsWith(String, int)` | Checks prefix; offset variant checks at `offset`. |
+| `endsWith(String)` | Checks suffix. |
+| `replace(char, char)` / `replace(CharSequence, CharSequence)` | Returns a new `String`; does not mutate the original. |
+| `replaceAll(String regex, String replacement)` / `replaceFirst(...)` | Regex-based; replacement backreferences use `$`; invalid regex throws `PatternSyntaxException`. |
+| `strip()`, `stripLeading()`, `stripTrailing()` | Unicode-aware whitespace removal (unlike `trim()` which removes `<= ' '`). |
+| `repeat(int count)` | Returns repeated text; negative count throws `IllegalArgumentException`. |
+| `indent(int n)` | Adjusts indentation and normalizes line endings; does not modify original. |
+| `join(CharSequence delimiter, CharSequence... elements)` / `join(delimiter, Iterable)` | Static method joining elements with delimiter. |
+| `format(String format, Object... args)` | Static formatting with `%` placeholders; invalid format can throw runtime exceptions. |
+| `valueOf(...)`, `toCharArray()`, `getBytes()` | Conversions; `toCharArray()` returns a new array copy. |
+| `equalsIgnoreCase(String)` | Case-insensitive logical equality; `null` argument returns `false`. |
+| `compareTo(String)` / `compareToIgnoreCase(String)` | Lexicographic comparison returning negative, zero, or positive. |
+| `lines()`, `chars()`, `codePoints()` | Stream-based views over text characters/lines. |
+| `translateEscapes()` | Translates escape sequences in text blocks/strings. |
+
+#### Text Blocks (`"""`)
+* **Syntax:** Opening `"""` followed by optional whitespace and a line break; closing `"""`.
+* **Content rules:**
+  * Implicit newlines are preserved.
+  * Common incidental indentation is removed based on the least-indented line and closing delimiter position.
+  * `\` at end of a line suppresses the newline; `"""` cannot appear unescaped inside.
+  * Text blocks are still immutable `String` objects and live in the String pool when constant.
+* **`formatted(Object... args)`:** Convenience method equivalent to `String.format(this, args)`.
+* **Trailing whitespace:** Stripped on each line unless escaped with `\s`.
+
+#### `StringBuilder` Mutating API
+| Method | Behavior / Trap |
+| :--- | :--- |
+| `append(...)` | Mutates and returns `this`; accepts primitives, `char[]`, objects, etc. |
+| `insert(int offset, ...)` | Inserts at valid index `0..length()`; invalid index throws `StringIndexOutOfBoundsException`. |
+| `delete(int start, int end)` | Removes range `[start, end)`; returns `StringBuilder`; invalid bounds throw `StringIndexOutOfBoundsException`. |
+| `deleteCharAt(int index)` | Removes one character; invalid index throws `StringIndexOutOfBoundsException`. |
+| `replace(int start, int end, String str)` | Replaces `[start, end)` with `str`; invalid bounds throw. |
+| `reverse()` | Reverses characters in place; returns `this`. |
+| `setLength(int newLength)` | Truncates or appends `'\0'` characters; negative length throws `StringIndexOutOfBoundsException`. |
+| `length()` / `capacity()` | `length()` is current characters; `capacity()` is allocated buffer size. |
+| `substring(...)` / `toString()` | `substring()` returns a new `String`; does not mutate builder. |
+
+* **`StringBuilder` vs. `StringBuffer`:** `StringBuilder` is not thread-safe but faster; `StringBuffer` methods are synchronized.
+* **Chaining:** Most `StringBuilder` mutators return `this`, enabling chained calls.
+
+---
+
+### E. Compiler Error vs. Runtime Exception vs. Valid Output Matrix
 
 | Scenario | Outcome | Exact Reason / Behavior |
 | :--- | :--- | :--- |
@@ -84,6 +133,13 @@ Chapter 4: Core APIs — *Manipulate text, including text blocks, using `String`
 | `"animals".substring(3, 3)` | **Valid output:** `""` | `beginIndex == endIndex` within bounds returns `""` |
 | `"animals".charAt(7)` or `charAt(-1)` | **Runtime Exception** | `StringIndexOutOfBoundsException` |
 | `"animals".substring(3, 2)` or `substring(0, 8)` | **Runtime Exception** | `StringIndexOutOfBoundsException` |
+| `"abc".replace('a', 'x')` | **Valid output:** `"xbc"` | Returns new `String`; original unchanged. |
+| `"abc".repeat(-1)` | **Runtime Exception** | `IllegalArgumentException` |
+| `sb.delete(0, 99)` | **Runtime Exception** | `StringIndexOutOfBoundsException` |
+| `sb.insert(99, "x")` | **Runtime Exception** | `StringIndexOutOfBoundsException` |
+| `sb.setLength(-1)` | **Runtime Exception** | `StringIndexOutOfBoundsException` |
+| `sb instanceof String` | **Compiler Error** | Incompatible/inconvertible types for `instanceof`? `StringBuilder` and `String` are unrelated final classes; compiler rejects. |
+| `"abc".formatted()` with missing arguments | **Runtime Exception** | Missing format argument (`MissingFormatArgumentException`). |
 | Calling `equals()`, `length()`, etc. on `null` | **Runtime Exception** | `NullPointerException` |
 
 ---
@@ -189,6 +245,76 @@ public class StringAndBuilderTraps {
 
         String missing = null;
         System.out.println(missing.equals("Java")); // Throws NullPointerException
+    }
+}
+```
+
+---
+
+### D. Extended String Operations and Text Blocks
+```java
+public class ExtendedStringDemo {
+    public static void main(String[] args) {
+        String text = "  OCP Java 21  ";
+
+        System.out.println(text.strip());              // OCP Java 21
+        System.out.println("ab".repeat(3));            // ababab
+        System.out.println("A-B-C".replace("-", "+"));  // A+B+C
+        System.out.println("banana".contains("nan"));   // true
+        System.out.println("OCP".startsWith("OC"));      // true
+        System.out.println(String.join(" | ", "A", "B", "C")); // A | B | C
+        System.out.println(String.format("%s %d", "Score", 90)); // Score 90
+
+        String block = """
+                Line 1
+                Line 2
+                """;
+        System.out.print(block); // Line 1%nLine 2 (with newline)
+
+        String template = """
+                Hello %s!
+                """;
+        System.out.print(template.formatted("OCP")); // Hello OCP!
+    }
+}
+```
+
+### E. Extended StringBuilder Map Operations
+```java
+public class StringBuilderOpsDemo {
+    public static void main(String[] args) {
+        StringBuilder sb = new StringBuilder("abcdef");
+
+        sb.append("-xyz");             // abcdef-xyz
+        sb.insert(0, ">>");            // >>abcdef-xyz
+        sb.delete(2, 3);               // removes index 2 ('a') -> ">>bcdef-xyz"
+        sb.replace(0, 2, "START");     // STARTbcdef-xyz
+        sb.reverse();                  // zyx-fedcbTRATS
+        sb.deleteCharAt(0);            // yx-fedcbTRATS
+
+        System.out.println(sb);
+        System.out.println(sb.length() + ":" + sb.capacity()); // length vs capacity
+        System.out.println(sb.substring(0, 2)); // yx (new String; sb unchanged)
+    }
+}
+```
+
+### F. String / StringBuilder Choice and Trap Examples
+```java
+public class StringChoiceDemo {
+    public static void main(String[] args) {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < 3; i++) {
+            result.append(i).append(",");
+        }
+        System.out.println(result); // 0,1,2,
+
+        // Text block trailing whitespace handling
+        String escaped = """
+                a\s
+                b
+                """;
+        System.out.println(escaped.length()); // includes preserved trailing space
     }
 }
 ```
