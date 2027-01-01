@@ -1,6 +1,6 @@
-# Local Variables & Modifiers (`local_variables_and_modifiers.md`)
+# Local & Instance Variables and Modifiers (OCP Java SE 21 | 1Z0-830)
 
-**OCP Java SE 21 Developer (1Z0-830)** | Chapter 5: *Methods*
+**Chapter 5: Methods** | Scope: Local variable and parameter modifiers, instance variable declarations/defaults, and declaration traps.
 
 ---
 
@@ -46,7 +46,28 @@
 
 ---
 
-### D. Compiler Error vs. Runtime Exception vs. Valid Output Matrix
+### D. Declaring Instance Variables
+* **Location:** Declared directly inside a class body, outside methods/constructors/initializer blocks.
+* **`var` is not allowed for fields:** `private var count = 1;` → **Compiler Error**. `var` works only for local variables (and lambda parameters in some contexts).
+* **Allowed modifiers on instance fields:** access modifiers (`public`, `private`, `protected`, package-private), `static`, `final`, `transient`, `volatile`.
+* **Default values:** Instance fields receive type defaults (`0`/`0.0`, `false`, `null`) before constructors and initializers run; local variables do not.
+* **Instance vs. static fields:** Instance fields belong to each object; static fields belong to the class and are shared by all instances.
+* **`final` instance fields:** Must be assigned exactly once by declaration, instance initializer, or every non-delegating constructor path.
+* **`this` qualification:** Use `this.field` to distinguish an instance field from a parameter/local with the same name; unqualified `field` refers to the local/parameter when one shadows it.
+* **Shadowing:** A local variable or parameter may reuse a field name; the field remains accessible through `this`.
+* **Multiple declaration rule:** `int a = 1, b = 2;` allowed for variables of the same type; `int a = 1, String b = "x";` is a compiler error.
+
+| Declaration | Valid? | Reason |
+| :--- | :--- | :--- |
+| `private int count;` in class body | **Valid** | Instance field with default `0`. |
+| `final String name;` in class body | **Valid if assigned once** | Blank final field must be initialized by each constructor path/initializer. |
+| `private var count = 1;` in class body | **Compiler Error** | `var` not allowed on fields. |
+| `static int total;` in class body | **Valid** | Static field shared by class; default `0`. |
+| `public static final int LIMIT = 10;` in class body | **Valid** | Constant field. |
+
+---
+
+### E. Compiler Error vs. Runtime Exception vs. Valid Output Matrix
 
 | Scenario | Outcome | Exact Reason / Behavior |
 | :--- | :--- | :--- |
@@ -62,6 +83,12 @@
 | `final int x; if (flag) x = 1; System.out.println(x);` | **Compiler Error** | `variable x might not have been initialized`. |
 | `final int x; if (flag) x = 1; x = 2;` | **Compiler Error** | `variable x might already have been assigned`. |
 | `final String text = null; System.out.println(text.length());` | **Runtime Exception** | Compiles cleanly; throws `NullPointerException`. |
+| `class C { int count; boolean active; String name; }` and reading all after `new C()` | **Valid Output:** `0 false null` | Instance fields receive default values. |
+| `private var count = 1;` in class body | **Compiler Error** | `var` cannot be used for fields. |
+| `class C { void m() { int x; System.out.println(x); } }` | **Compiler Error** | Local variables have no default values. |
+| `class C { int x; C(int x) { this.x = x; } }` | **Valid** | `this.x` disambiguates field from parameter. |
+| `class C { final int x; C() { } }` | **Compiler Error** | Blank final instance field not initialized on constructor path. |
+| `class C { int a = 1, String b = "x"; }` | **Compiler Error** | Multiple declarations must share one type. |
 
 ---
 
